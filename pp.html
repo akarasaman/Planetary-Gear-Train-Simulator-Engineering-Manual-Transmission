@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planetary Gear Set & Simple Manual Car Simulator</title>
+<style>
+  :root {
+    --bg-main: #0d1117;
+    --bg-panel: #161b22;
+    --bg-card: #1f242c;
+    --border: #30363d;
+    --text-main: #e6edf3;
+    --text-muted: #8b949e;
+    --accent-sun: #f59e0b;
+    --accent-planet: #3b82f6;
+    --accent-ring: #10b981;
+    --accent-carrier: #a855f7;
+    --accent-red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg-main);
+    color: var(--text-main);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    height: 52px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .header-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .mode-switcher {
+    display: flex;
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .mode-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .mode-btn.active {
+    background: #238636;
+    color: #fff;
+  }
+  .mode-btn.active.car-active {
+    background: #1f6feb;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon-btn:hover { background: #2d333b; }
+
+  /* Main Layout */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Canvas Area */
+  .canvas-container {
+    flex: 1;
+    position: relative;
+    background: radial-gradient(circle at center, #161b22 0%, #090c10 100%);
+    overflow: hidden;
+    cursor: grab;
+  }
+  .canvas-container:active { cursor: grabbing; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Overlay HUD */
+  .hud-top-left {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .legend-box {
+    background: rgba(22, 27, 34, 0.85);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 215px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .badge-role {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #30363d;
+    color: #fff;
+    margin-left: auto;
+    font-weight: 600;
+  }
+  .badge-fixed { background: var(--accent-red); }
+  .badge-in { background: #238636; }
+  .badge-out { background: #1f6feb; }
+
+  /* Zoom Controls */
+  .zoom-controls {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    display: flex;
+    gap: 6px;
+    z-index: 10;
+  }
+
+  /* Car Mode Meter HUD */
+  .car-hud {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    background: rgba(13, 17, 23, 0.9);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    display: none;
+    gap: 20px;
+    align-items: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .car-hud.visible { display: flex; }
+  .gauge {
+    text-align: center;
+    min-width: 90px;
+  }
+  .gauge-val {
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.5px;
+  }
+  .gauge-unit {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .gear-indicator {
+    width: 54px;
+    height: 54px;
+    border-radius: 10px;
+    background: #1f6feb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 900;
+    color: #fff;
+  }
+  .gear-indicator.rev { background: var(--accent-red); }
+  .gear-indicator.neu { background: #484f58; }
+
+  /* Right Sidebar */
+  .sidebar {
+    width: 360px;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transition: margin-right 0.25s ease;
+    flex-shrink: 0;
+  }
+  .sidebar.collapsed {
+    margin-right: -360px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* Shift Gate UI */
+  .shift-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .shift-btn {
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    padding: 9px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .shift-btn:hover { border-color: #58a6ff; }
+  .shift-btn.active {
+    background: #1f6feb;
+    border-color: #58a6ff;
+    color: #fff;
+    font-weight: 700;
+  }
+  .shift-btn.active.rev-btn {
+    background: var(--accent-red);
+    border-color: #ff7b72;
+  }
+  .shift-gear-name { font-size: 14px; font-weight: 800; display: block; }
+  .shift-gear-desc { font-size: 10px; opacity: 0.85; }
+
+  /* Sliders & Selects */
+  .control-row {
+    margin-bottom: 10px;
+  }
+  .control-row:last-child { margin-bottom: 0; }
+  .control-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: #58a6ff;
+    cursor: pointer;
+  }
+  select {
+    width: 100%;
+    background: var(--bg-main);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+
+  /* Data Table */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .data-table th, .data-table td {
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+  }
+  .data-table th:first-child, .data-table td:first-child { text-align: left; }
+  .status-ok { color: #3fb950; font-size: 11px; }
+  .status-err { color: #f85149; font-size: 11px; }
+
+  .formula-box {
+    background: var(--bg-main);
+    padding: 8px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: #79c0ff;
+    line-height: 1.5;
+  }
+  .shortcut-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">
+    <span>⚙️ Planetary Gear Simulator</span>
+    <div class="mode-switcher">
+      <button id="btnModeEng" class="mode-btn active" onclick="setAppMode('engineering')">Engineering Mode</button>
+      <button id="btnModeCar" class="mode-btn" onclick="setAppMode('car')">🚗 Simple Manual Car Mode</button>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" onclick="toggleSidebar()" id="btnTogglePanel">◫ Hide Panel (Expand)</button>
+    <button class="icon-btn" onclick="toggleFullscreen()">⛶ Fullscreen (F)</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- 2D Gear Canvas -->
+  <div class="canvas-container" id="canvasWrap">
+    <canvas id="gearCanvas"></canvas>
+
+    <!-- Top-Left Legend & Role Badges -->
+    <div class="hud-top-left">
+      <div class="legend-box">
+        <div class="legend-item">
+          <span class="dot" style="background: var(--accent-sun);"></span>
+          <span>Sun Gear (S: <b id="lblZs">24</b>T)</span>
+          <span class="badge-role" id="roleSun">Input</span>
+        </div>
+        <div class="legend-item">
+          <span class="dot" style="background: var(--accent-planet);"></span>
+          <span>Planet Gears (P: <b id="lblZp">12</b>T × <b id="lblN">3</b>)</span>
+          <span class="badge-role">Transfer</span>
+        </div>
+        <div class="legend-item">
+          <span class="dot" style="background: var(--accent-carrier);"></span>
+          <span>Carrier (C)</span>
+          <span class="badge-role" id="roleCarrier">Output</span>
+        </div>
+        <div class="legend-item">
+          <span class="dot" style="background: var(--accent-ring);"></span>
+          <span>Ring Gear (R: <b id="lblZr">48</b>T)</span>
+          <span class="badge-role" id="roleRing">Fixed</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zoom Controls -->
+    <div class="zoom-controls">
+      <button class="icon-btn" onclick="changeZoom(1.2)">＋ Zoom In</button>
+      <button class="icon-btn" onclick="changeZoom(0.8)">－ Zoom Out</button>
+      <button class="icon-btn" onclick="resetView()">Reset View</button>
+    </div>
+
+    <!-- Car Mode Instrument HUD -->
+    <div class="car-hud" id="carHud">
+      <div class="gear-indicator" id="hudGearBox">1</div>
+      <div class="gauge">
+        <div class="gauge-val" id="hudRpm" style="color: #f59e0b;">1,940</div>
+        <div class="gauge-unit">ENGINE RPM</div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-val" id="hudSpeed" style="color: #38bdf8;">17</div>
+        <div class="gauge-unit">km/h (Est. Speed)</div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-val" id="hudRatio" style="color: #a855f7; font-size: 20px;">3.00</div>
+        <div class="gauge-unit">Gear Ratio</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Control Sidebar -->
+  <aside class="sidebar" id="sidebar">
+
+    <!-- [Car Mode] Shift Gate & Throttle -->
+    <div class="card" id="carControlsCard" style="display: none; border-color: #1f6feb;">
+      <div class="card-title">
+        <span>🕹️ Manual Gear Shift</span>
+        <span style="color:#58a6ff;">Planetary Set</span>
+      </div>
+      <div class="shift-grid">
+        <button class="shift-btn active" data-gear="1" onclick="selectGear('1')">
+          <span class="shift-gear-name">1st</span>
+          <span class="shift-gear-desc">Max Low (R Fixed)</span>
+        </button>
+        <button class="shift-btn" data-gear="2" onclick="selectGear('2')">
+          <span class="shift-gear-name">2nd</span>
+          <span class="shift-gear-desc">Mid Low (S Fixed)</span>
+        </button>
+        <button class="shift-btn" data-gear="3" onclick="selectGear('3')">
+          <span class="shift-gear-name">3rd</span>
+          <span class="shift-gear-desc">Direct (1:1)</span>
+        </button>
+        <button class="shift-btn" data-gear="4" onclick="selectGear('4')">
+          <span class="shift-gear-name">4th OD</span>
+          <span class="shift-gear-desc">Overdrive (C In)</span>
+        </button>
+        <button class="shift-btn" data-gear="N" onclick="selectGear('N')">
+          <span class="shift-gear-name">N</span>
+          <span class="shift-gear-desc">Neutral</span>
+        </button>
+        <button class="shift-btn rev-btn" data-gear="R" onclick="selectGear('R')">
+          <span class="shift-gear-name">R (Rev)</span>
+          <span class="shift-gear-desc">Reverse (C Fixed)</span>
+        </button>
+      </div>
+
+      <div class="control-row" style="margin-top: 14px;">
+        <div class="control-label">
+          <span>🦶 Throttle Pedal (Engine Speed)</span>
+          <b id="valThrottle">20% (1,940 RPM)</b>
+        </div>
+        <input type="range" id="inpThrottle" min="0" max="100" value="20" oninput="updateThrottle(this.value)">
+      </div>
+      <div class="shortcut-hint">
+        ⌨️ Shortcuts: [1]–[4] / [N] / [R] to shift, [↑][↓] or [W][S] for throttle
+      </div>
+    </div>
+
+    <!-- [Engineering Mode] Constraint & Input Speed -->
+    <div class="card" id="engControlsCard">
+      <div class="card-title">Operating Mode & Input</div>
+      <div class="control-row">
+        <div class="control-label"><span>Constraint (Fixed Member)</span></div>
+        <select id="selConstraint" onchange="updateParams()">
+          <option value="ring_fixed">Ring (R) Fixed — 1st Gear Equivalent (Max Reduction)</option>
+          <option value="sun_fixed">Sun (S) Fixed — 2nd Gear Equivalent (Mid Reduction)</option>
+          <option value="carrier_fixed">Carrier (C) Fixed — Reverse Equivalent (Reversed)</option>
+          <option value="overdrive">Sun (S) Fixed, Carrier (C) Input — 4th OD (Speedup)</option>
+          <option value="direct">Direct Lockup (S = R Synchronous)</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <div class="control-label">
+          <span>Input Shaft Speed</span>
+          <b id="valInputRpm">30 RPM</b>
+        </div>
+        <input type="range" id="inpInputRpm" min="-120" max="120" value="30" oninput="updateParams()">
+      </div>
+    </div>
+
+    <!-- Gear Teeth & Geometry -->
+    <div class="card">
+      <div class="card-title">
+        <span>Teeth & Geometry</span>
+        <span id="assemblyStatus" class="status-ok">● Valid Assembly</span>
+      </div>
+      <div class="control-row">
+        <div class="control-label">
+          <span>Sun Gear Teeth (Zs)</span>
+          <b id="valZs">24</b>
+        </div>
+        <input type="range" id="inpZs" min="12" max="48" step="2" value="24" oninput="onTeethChange()">
+      </div>
+      <div class="control-row">
+        <div class="control-label">
+          <span>Planet Gear Teeth (Zp)</span>
+          <b id="valZp">12</b>
+        </div>
+        <input type="range" id="inpZp" min="8" max="30" step="1" value="12" oninput="onTeethChange()">
+      </div>
+      <div class="control-row">
+        <div class="control-label">
+          <span>Number of Planets (N)</span>
+          <b id="valN">3</b>
+        </div>
+        <input type="range" id="inpN" min="2" max="6" step="1" value="3" oninput="onTeethChange()">
+      </div>
+      <div class="control-row" style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+        <span style="font-size:12px;">Ring Teeth Zr = Zs + 2Zp: <b id="valZr" style="color:var(--accent-ring)">48</b></span>
+        <button class="icon-btn" onclick="autoFixTeeth()" style="padding:3px 8px; font-size:11px;">Auto-Fix Spacing</button>
+      </div>
+    </div>
+
+    <!-- Real-Time Kinematics Table -->
+    <div class="card">
+      <div class="card-title">Real-Time Kinematics</div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Role</th>
+            <th>Speed (RPM)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="color:var(--accent-sun)">Sun (S)</td>
+            <td id="tblStateS">Input</td>
+            <td id="tblRpmS">30.0</td>
+          </tr>
+          <tr>
+            <td style="color:var(--accent-planet)">Planet (P Spin)</td>
+            <td>Planet</td>
+            <td id="tblRpmP">-40.0</td>
+          </tr>
+          <tr>
+            <td style="color:var(--accent-carrier)">Carrier (C)</td>
+            <td id="tblStateC">Output</td>
+            <td id="tblRpmC">10.0</td>
+          </tr>
+          <tr>
+            <td style="color:var(--accent-ring)">Ring (R)</td>
+            <td id="tblStateR">Fixed</td>
+            <td id="tblRpmR">0.0</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="formula-box" style="margin-top:10px;" id="formulaDisplay">
+        Tooth Ratio k = Zr / Zs = 2.00<br>
+        Reduction Ratio i = 1 + k = 3.00
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+const canvas = document.getElementById('gearCanvas');
+const ctx = canvas.getContext('2d');
+
+const state = {
+  appMode: 'engineering', // 'engineering' | 'car'
+  Zs: 24,
+  Zp: 12,
+  Zr: 48,
+  N: 3,
+  constraint: 'ring_fixed',
+  inputRpm: 30,
+  carGear: '1',
+  throttle: 20,
+  engineRpm: 1940,
+  wS: 0,
+  wP: 0,
+  wC: 0,
+  wR: 0,
+  angS: 0,
+  angP: 0,
+  angC: 0,
+  angR: 0,
+  zoom: 1.0,
+  panX: 0,
+  panY: 0,
+  isDragging: false,
+  dragStartX: 0,
+  dragStartY: 0
+};
+
+function resizeCanvas() {
+  const wrap = document.getElementById('canvasWrap');
+  canvas.width = wrap.clientWidth * window.devicePixelRatio;
+  canvas.height = wrap.clientHeight * window.devicePixelRatio;
+  ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function setAppMode(mode) {
+  state.appMode = mode;
+  document.getElementById('btnModeEng').classList.toggle('active', mode === 'engineering');
+  const btnCar = document.getElementById('btnModeCar');
+  btnCar.classList.toggle('active', mode === 'car');
+  btnCar.classList.toggle('car-active', mode === 'car');
+
+  document.getElementById('engControlsCard').style.display = mode === 'engineering' ? 'block' : 'none';
+  document.getElementById('carControlsCard').style.display = mode === 'car' ? 'block' : 'none';
+  document.getElementById('carHud').classList.toggle('visible', mode === 'car');
+
+  updateKinematics();
+}
+
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  const btn = document.getElementById('btnTogglePanel');
+  btn.textContent = sb.classList.contains('collapsed') ? '◫ Show Panel' : '◫ Hide Panel (Expand)';
+  setTimeout(resizeCanvas, 260);
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+function selectGear(g) {
+  state.carGear = g;
+  document.querySelectorAll('.shift-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.gear === g);
+  });
+  updateKinematics();
+}
+
+function updateThrottle(val) {
+  state.throttle = Number(val);
+  state.engineRpm = Math.round(800 + (state.throttle / 100) * 5700);
+  document.getElementById('valThrottle').textContent = `${state.throttle}% (${state.engineRpm.toLocaleString()} RPM)`;
+  updateKinematics();
+}
+
+function onTeethChange() {
+  state.Zs = Number(document.getElementById('inpZs').value);
+  state.Zp = Number(document.getElementById('inpZp').value);
+  state.N = Number(document.getElementById('inpN').value);
+  state.Zr = state.Zs + 2 * state.Zp;
+
+  document.getElementById('valZs').textContent = state.Zs;
+  document.getElementById('valZp').textContent = state.Zp;
+  document.getElementById('valN').textContent = state.N;
+  document.getElementById('valZr').textContent = state.Zr;
+
+  document.getElementById('lblZs').textContent = state.Zs;
+  document.getElementById('lblZp').textContent = state.Zp;
+  document.getElementById('lblN').textContent = state.N;
+  document.getElementById('lblZr').textContent = state.Zr;
+
+  checkAssembly();
+  updateKinematics();
+}
+
+function checkAssembly() {
+  const cond = (state.Zs + state.Zr) % state.N === 0;
+  const rC = (state.Zs + state.Zp) / 2;
+  const dist = 2 * rC * Math.sin(Math.PI / state.N);
+  const noClash = dist > (state.Zp + 2.2);
+
+  const el = document.getElementById('assemblyStatus');
+  if (cond && noClash) {
+    el.textContent = '● Valid Assembly';
+    el.className = 'status-ok';
+  } else if (!noClash) {
+    el.textContent = '▲ Planet Interference';
+    el.className = 'status-err';
+  } else {
+    el.textContent = '▲ Uneven Spacing';
+    el.className = 'status-err';
+  }
+}
+
+function autoFixTeeth() {
+  for (let offset = 0; offset <= 12; offset += 2) {
+    for (let dir of [1, -1]) {
+      let candZs = state.Zs + offset * dir;
+      if (candZs >= 12 && candZs <= 48) {
+        let candZr = candZs + 2 * state.Zp;
+        if ((candZs + candZr) % state.N === 0) {
+          document.getElementById('inpZs').value = candZs;
+          onTeethChange();
+          return;
+        }
+      }
+    }
+  }
+}
+
+function updateParams() {
+  state.constraint = document.getElementById('selConstraint').value;
+  state.inputRpm = Number(document.getElementById('inpInputRpm').value);
+  document.getElementById('valInputRpm').textContent = `${state.inputRpm} RPM`;
+  updateKinematics();
+}
+
+function updateKinematics() {
+  const k = state.Zr / state.Zs;
+  let rpmS = 0, rpmC = 0, rpmR = 0;
+  let roleS = '-', roleC = '-', roleR = '-';
+  let ratioText = '';
+  let ratioVal = 1.0;
+
+  if (state.appMode === 'engineering') {
+    const inRpm = state.inputRpm;
+    switch (state.constraint) {
+      case 'ring_fixed':
+        rpmS = inRpm; rpmR = 0; rpmC = rpmS / (1 + k);
+        roleS = 'Input'; roleR = 'Fixed'; roleC = 'Output';
+        ratioVal = 1 + k;
+        ratioText = `Reduction Ratio i = 1 + k = ${ratioVal.toFixed(2)}`;
+        break;
+      case 'sun_fixed':
+        rpmR = inRpm; rpmS = 0; rpmC = (k * rpmR) / (1 + k);
+        roleR = 'Input'; roleS = 'Fixed'; roleC = 'Output';
+        ratioVal = 1 + 1 / k;
+        ratioText = `Reduction Ratio i = 1 + 1/k = ${ratioVal.toFixed(2)}`;
+        break;
+      case 'carrier_fixed':
+        rpmS = inRpm; rpmC = 0; rpmR = -rpmS / k;
+        roleS = 'Input'; roleC = 'Fixed'; roleR = 'Output';
+        ratioVal = -k;
+        ratioText = `Reverse Ratio i = -k = ${ratioVal.toFixed(2)}`;
+        break;
+      case 'overdrive':
+        rpmC = inRpm; rpmS = 0; rpmR = ((1 + k) * rpmC) / k;
+        roleC = 'Input'; roleS = 'Fixed'; roleR = 'Output';
+        ratioVal = k / (1 + k);
+        ratioText = `Overdrive Ratio i = k/(1+k) = ${ratioVal.toFixed(2)}`;
+        break;
+      case 'direct':
+        rpmS = inRpm; rpmR = inRpm; rpmC = inRpm;
+        roleS = 'Input'; roleR = 'Input'; roleC = 'Output';
+        ratioVal = 1.0;
+        ratioText = `Direct Ratio i = 1.00`;
+        break;
+    }
+  } else {
+    const visScale = 0.035;
+    const eng = state.engineRpm * visScale;
+    const g = state.carGear;
+
+    if (g === '1') {
+      rpmS = eng; rpmR = 0; rpmC = rpmS / (1 + k);
+      roleS = 'Input (Eng)'; roleR = 'Fixed'; roleC = 'Output (Wheel)';
+      ratioVal = 1 + k;
+    } else if (g === '2') {
+      rpmR = eng; rpmS = 0; rpmC = (k * rpmR) / (1 + k);
+      roleR = 'Input (Eng)'; roleS = 'Fixed'; roleC = 'Output (Wheel)';
+      ratioVal = 1 + 1 / k;
+    } else if (g === '3') {
+      rpmS = eng; rpmR = eng; rpmC = eng;
+      roleS = 'Direct In'; roleR = 'Direct In'; roleC = 'Output (Wheel)';
+      ratioVal = 1.0;
+    } else if (g === '4') {
+      rpmC = eng; rpmS = 0; rpmR = ((1 + k) * rpmC) / k;
+      roleC = 'Input (Eng)'; roleS = 'Fixed'; roleR = 'Output (Wheel)';
+      ratioVal = k / (1 + k);
+    } else if (g === 'R') {
+      rpmS = eng; rpmC = 0; rpmR = -rpmS / k;
+      roleS = 'Input (Eng)'; roleC = 'Fixed'; roleR = 'Output (Wheel)';
+      ratioVal = -k;
+    } else if (g === 'N') {
+      rpmS = eng; rpmC = 0; rpmR = 0;
+      roleS = 'Free'; roleC = 'Free'; roleR = 'Free';
+      ratioVal = 0;
+    }
+    ratioText = g === 'N' ? 'Neutral (Disconnected)' : `Gear Ratio = ${ratioVal.toFixed(2)} (k=${k.toFixed(2)})`;
+
+    const hudGear = document.getElementById('hudGearBox');
+    hudGear.textContent = g;
+    hudGear.className = 'gear-indicator' + (g === 'R' ? ' rev' : g === 'N' ? ' neu' : '');
+    document.getElementById('hudRpm').textContent = state.engineRpm.toLocaleString();
+
+    const outRpmReal = g === 'N' ? 0 : state.engineRpm / Math.abs(ratioVal);
+    const wheelRpm = outRpmReal / 3.8;
+    const speedKmh = Math.round((wheelRpm * 60 * 1.98) / 1000);
+    document.getElementById('hudSpeed').textContent = g === 'R' ? `-${speedKmh}` : speedKmh;
+    document.getElementById('hudRatio').textContent = g === 'N' ? '---' : ratioVal.toFixed(2);
+  }
+
+  const rpmP_rel = (rpmS - rpmC) * (-state.Zs / state.Zp);
+
+  state.wS = (rpmS * 2 * Math.PI) / 60;
+  state.wC = (rpmC * 2 * Math.PI) / 60;
+  state.wR = (rpmR * 2 * Math.PI) / 60;
+  state.wP = (rpmP_rel * 2 * Math.PI) / 60;
+
+  updateRoleBadge('roleSun', 'tblStateS', roleS);
+  updateRoleBadge('roleCarrier', 'tblStateC', roleC);
+  updateRoleBadge('roleRing', 'tblStateR', roleR);
+
+  document.getElementById('tblRpmS').textContent = rpmS.toFixed(1);
+  document.getElementById('tblRpmP').textContent = rpmP_rel.toFixed(1);
+  document.getElementById('tblRpmC').textContent = rpmC.toFixed(1);
+  document.getElementById('tblRpmR').textContent = rpmR.toFixed(1);
+  document.getElementById('formulaDisplay').innerHTML = `Tooth Ratio k = Zr / Zs = ${k.toFixed(2)}<br>${ratioText}`;
+}
+
+function updateRoleBadge(badgeId, tblId, role) {
+  const b = document.getElementById(badgeId);
+  b.textContent = role;
+  b.className = 'badge-role';
+  if (role.includes('Fixed')) b.classList.add('badge-fixed');
+  else if (role.includes('Input') || role.includes('Direct')) b.classList.add('badge-in');
+  else if (role.includes('Output')) b.classList.add('badge-out');
+  document.getElementById(tblId).textContent = role;
+}
+
+function drawExternalGear(cx, cy, teeth, moduleSize, angle, color, fillAlpha = 0.22) {
+  const pitchR = (teeth * moduleSize) / 2;
+  const addendum = moduleSize * 0.85;
+  const dedendum = moduleSize * 1.05;
+  const outerR = pitchR + addendum;
+  const rootR = Math.max(4, pitchR - dedendum);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  ctx.beginPath();
+  const step = (Math.PI * 2) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.18;
+    const a2 = a0 + step * 0.32;
+    const a3 = a0 + step * 0.68;
+    const a4 = a0 + step * 0.82;
+
+    if (i === 0) ctx.moveTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
+    else ctx.lineTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
+
+    ctx.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
+    ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+    ctx.lineTo(Math.cos(a3) * outerR, Math.sin(a3) * outerR);
+    ctx.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = hexToRgba(color, fillAlpha);
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(pitchR * 0.85, 0);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.min(rootR * 0.4, 14), 0, Math.PI * 2);
+  ctx.fillStyle = '#0d1117';
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawInternalGear(cx, cy, teeth, moduleSize, angle, color) {
+  const pitchR = (teeth * moduleSize) / 2;
+  const tipR = pitchR - moduleSize * 0.85;
+  const rootR = pitchR + moduleSize * 1.05;
+  const outerRimR = rootR + moduleSize * 2.2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, outerRimR, 0, Math.PI * 2, false);
+
+  const step = (Math.PI * 2) / teeth;
+  for (let i = teeth - 1; i >= 0; i--) {
+    const a0 = i * step;
+    const a4 = a0 + step * 0.82;
+    const a3 = a0 + step * 0.68;
+    const a2 = a0 + step * 0.32;
+    const a1 = a0 + step * 0.18;
+
+    if (i === teeth - 1) ctx.moveTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+    else ctx.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+
+    ctx.lineTo(Math.cos(a3) * tipR, Math.sin(a3) * tipR);
+    ctx.lineTo(Math.cos(a2) * tipR, Math.sin(a2) * tipR);
+    ctx.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
+    ctx.lineTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
+  }
+  ctx.closePath();
+
+  ctx.fillStyle = hexToRgba(color, 0.18);
+  ctx.fill('evenodd');
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(rootR, 0);
+  ctx.lineTo(outerRimR, 0);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function hexToRgba(hex, alpha) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+let lastTime = performance.now();
+function animate(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  state.angS += state.wS * dt;
+  state.angC += state.wC * dt;
+  state.angR += state.wR * dt;
+  state.angP += state.wP * dt;
+
+  render();
+  requestAnimationFrame(animate);
+}
+
+function render() {
+  const w = canvas.width / window.devicePixelRatio;
+  const h = canvas.height / window.devicePixelRatio;
+  ctx.clearRect(0, 0, w, h);
+
+  const baseRadius = Math.min(w, h) * 0.36;
+  const m = (baseRadius * 2) / (state.Zr + 6);
+
+  ctx.save();
+  ctx.translate(w / 2 + state.panX, h / 2 + state.panY);
+  ctx.scale(state.zoom, state.zoom);
+
+  const ringPhaseOffset = (state.Zp % 2 === 0) ? (Math.PI / state.Zr) : 0;
+  drawInternalGear(0, 0, state.Zr, m, state.angR + ringPhaseOffset, '#10b981');
+  drawExternalGear(0, 0, state.Zs, m, state.angS, '#f59e0b');
+
+  const carrierR = ((state.Zs + state.Zp) * m) / 2;
+  ctx.save();
+  ctx.rotate(state.angC);
+
+  ctx.beginPath();
+  for (let i = 0; i < state.N; i++) {
+    const a = (i * Math.PI * 2) / state.N;
+    const px = Math.cos(a) * carrierR;
+    const py = Math.sin(a) * carrierR;
+    ctx.moveTo(0, 0);
+    ctx.lineTo(px, py);
+  }
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, carrierR, 0, Math.PI * 2);
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#a855f7';
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < state.N; i++) {
+    const a = (i * Math.PI * 2) / state.N;
+    const px = Math.cos(a) * carrierR;
+    const py = Math.sin(a) * carrierR;
+
+    const phase = a * (state.Zs / state.Zp) + Math.PI / state.Zp;
+    drawExternalGear(px, py, state.Zp, m, state.angP + phase, '#3b82f6');
+  }
+  ctx.restore();
+
+  ctx.restore();
+}
+
+const wrap = document.getElementById('canvasWrap');
+wrap.addEventListener('mousedown', e => {
+  state.isDragging = true;
+  state.dragStartX = e.clientX - state.panX;
+  state.dragStartY = e.clientY - state.panY;
+});
+window.addEventListener('mousemove', e => {
+  if (!state.isDragging) return;
+  state.panX = e.clientX - state.dragStartX;
+  state.panY = e.clientY - state.dragStartY;
+});
+window.addEventListener('mouseup', () => state.isDragging = false);
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  changeZoom(e.deltaY < 0 ? 1.1 : 0.9);
+}, { passive: false });
+
+function changeZoom(factor) {
+  state.zoom = Math.min(Math.max(state.zoom * factor, 0.4), 4.0);
+}
+function resetView() {
+  state.zoom = 1.0;
+  state.panX = 0;
+  state.panY = 0;
+}
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'f') toggleFullscreen();
+  if (state.appMode === 'car') {
+    if (['1', '2', '3', '4', 'n', 'r'].includes(k)) {
+      selectGear(k.toUpperCase());
+    } else if (e.key === 'ArrowUp' || k === 'w') {
+      const inp = document.getElementById('inpThrottle');
+      inp.value = Math.min(100, Number(inp.value) + 5);
+      updateThrottle(inp.value);
+    } else if (e.key === 'ArrowDown' || k === 's') {
+      const inp = document.getElementById('inpThrottle');
+      inp.value = Math.max(0, Number(inp.value) - 5);
+      updateThrottle(inp.value);
+    }
+  }
+});
+
+onTeethChange();
+updateThrottle(20);
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
