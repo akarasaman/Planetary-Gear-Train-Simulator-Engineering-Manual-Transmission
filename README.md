@@ -58,9 +58,7 @@ It includes two operating modes:
 The simulator uses the fundamental planetary gear kinematic
 relationship:
 
-\[
-Z_s(`\omega`{=tex}\_s-`\omega`{=tex}\_c)+Z_r(`\omega`{=tex}\_r-`\omega`{=tex}\_c)=0
-\]
+\[Z_s(`\omega`{=tex}\_s-`\omega`{=tex}\_c)+Z_r(`\omega`{=tex}\_r-`\omega`{=tex}\_c)=0\]
 
 Where:
 
